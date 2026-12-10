@@ -36,3 +36,8 @@ jobs:
           VETO_DATABASE_URL: postgresql+psycopg://veto:veto_dev_only@localhost:5435/veto
       - name: Synthetic benchmark
         run: python -m veto.redteam
+      - name: Verify database row isolation
+        run: python -m pytest -q tests/test_rls.py
+        env:
+          VETO_TEST_RLS: "1"
+          VETO_DATABASE_URL: postgresql+psycopg://veto:veto_dev_only@localhost:5435/veto

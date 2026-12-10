@@ -117,3 +117,14 @@ def tool_check(request: ToolCheckRequest, role: str = Depends(current_role)):
         role, manifest, request.arguments, tainted=request.tainted, approved=False
     )
     return {"decision": outcome.status, "reason": outcome.reason}
+
+
+@app.post("/rag/chat")
+def rag_chat(request: TextRequest, role: str = Depends(current_role)):
+    from veto.retrieval.pipeline import answer
+    try:
+        return answer(request.text, role, policy())
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Local retrieval or model unavailable") from exc
