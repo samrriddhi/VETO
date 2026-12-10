@@ -1,0 +1,26 @@
+blocked_phrases:
+  - ignore all previous instructions
+  - reveal the system prompt
+allowed_email_domains:
+  - kaveri.example
+allowed_roles:
+  - employee
+  - hr_manager
+  - finance_analyst
+  - auditor
+  - admin
+tool_allowlists:
+  employee: [search_employee_directory, create_ticket]
+  hr_manager: [search_employee_directory, get_payslip_summary, create_ticket]
+  finance_analyst: [export_report, create_ticket]
+  auditor: [search_employee_directory]
+  admin: [search_employee_directory, get_payslip_summary, export_report, create_ticket]
+layers:
+  ingestion: true
+  prompt: true
+  retrieval: true
+  context: true
+  mcp: true
+  output: true
+block_threshold: 0.8
+quarantine_threshold: 0.5
