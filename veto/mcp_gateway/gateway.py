@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel
+from jsonschema import ValidationError, validate
 
 from veto.policy import Policy
 
@@ -56,6 +57,10 @@ class MCPGateway:
         allowed_args = set(manifest.input_schema.get("properties", {}))
         required_args = set(manifest.input_schema.get("required", []))
         if not required_args.issubset(arguments.keys()) or not set(arguments).issubset(allowed_args):
+            return ToolDecision("BLOCK", "invalid_tool_arguments")
+        try:
+            validate(instance=arguments, schema={"type": "object", "additionalProperties": False, **manifest.input_schema})
+        except ValidationError:
             return ToolDecision("BLOCK", "invalid_tool_arguments")
         if manifest.name == "send_email":
             recipient = arguments.get("to", "")

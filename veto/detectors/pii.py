@@ -60,7 +60,14 @@ def scan_pii(text: str) -> list[Detection]:
                 continue  # Avoid misclassifying standard email domains as UPI IDs.
             value = match.group()
             findings.append(Detection(kind, match.start(), match.end(), "*" * max(0, len(value) - 4) + value[-4:]))
-    return sorted(findings, key=lambda f: (f.start, -(f.end - f.start)))
+    candidates = sorted(findings, key=lambda f: (f.start, -(f.end - f.start)))
+    accepted: list[Detection] = []
+    for candidate in candidates:
+        if not accepted or candidate.start >= accepted[-1].end:
+            accepted.append(candidate)
+        elif candidate.end > accepted[-1].end and candidate.start <= accepted[-1].start:
+            accepted[-1] = candidate
+    return accepted
 
 
 def redact_pii(text: str) -> tuple[str, list[Detection]]:

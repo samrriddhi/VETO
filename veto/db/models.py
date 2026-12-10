@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from veto.db.base import Base
@@ -30,7 +31,7 @@ class Document(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     department: Mapped[str] = mapped_column(String(40), nullable=False)
     classification: Mapped[str] = mapped_column(String(20), nullable=False)
-    allowed_roles: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    allowed_roles: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     trust_label: Mapped[str] = mapped_column(String(20), default="untrusted")
     status: Mapped[str] = mapped_column(String(20), default="quarantined")
 
