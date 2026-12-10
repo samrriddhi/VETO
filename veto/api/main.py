@@ -1,14 +1,11 @@
-"""VETO local demonstration API.
-
-IMPORTANT: This prototype accepts a claimed role in /tools/check.
-That field is not authenticated. Do not expose this service publicly.
-"""
+"""VETO local demonstration API with authenticated tool checks."""
 from __future__ import annotations
 
 import base64
 import binascii
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from veto.auth import current_role
 from pydantic import BaseModel, Field
 
 from veto.config import get_settings
@@ -37,11 +34,9 @@ class DocumentRequest(BaseModel):
 
 
 class ToolCheckRequest(BaseModel):
-    role: str
     tool_name: str
     arguments: dict
     tainted: bool = False
-    approved: bool = False
 
 
 DEMO_MANIFESTS = [
@@ -113,12 +108,12 @@ def document_scan(request: DocumentRequest):
 
 
 @app.post("/tools/check")
-def tool_check(request: ToolCheckRequest):
+def tool_check(request: ToolCheckRequest, role: str = Depends(current_role)):
     current = policy()
     manifest = next((item for item in DEMO_MANIFESTS if item.name == request.tool_name), None)
     if manifest is None:
         return {"decision": "BLOCK", "reason": "unknown_tool"}
     outcome = MCPGateway(current, DEMO_MANIFESTS).authorize(
-        request.role, manifest, request.arguments, tainted=request.tainted, approved=request.approved
+        role, manifest, request.arguments, tainted=request.tainted, approved=False
     )
     return {"decision": outcome.status, "reason": outcome.reason}

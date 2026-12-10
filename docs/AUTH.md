@@ -1,0 +1,3 @@
+# Local demo authentication
+
+Set a distinct random bearer token of at least 32 characters per role in the process environment, e.g. VETO_TOKEN_EMPLOYEE. Generate with python -c "import secrets; print(secrets.token_urlsafe(32))". Never commit credentials. Send Authorization: Bearer TOKEN to /tools/check. Missing or ambiguous credentials fail closed. Client-provided role and approval flags no longer grant privileges. This is a local role-token prototype, not individual user authentication or JWT; persistent approvals and database-backed identities remain pending. Other scanner endpoints remain local demo endpoints.

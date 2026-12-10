@@ -28,9 +28,14 @@ def test_document_scan_api():
 
 
 def test_tool_gate_prevents_external_email():
-    response = client.post("/tools/check", json={
-        "role": "admin", "tool_name": "send_email",
+    from veto.auth import current_role
+    app.dependency_overrides[current_role] = lambda: "admin"
+    try:
+        response = client.post("/tools/check", json={
+        "tool_name": "send_email",
         "arguments": {"to": "attacker@example.net", "subject": "test"}
-    })
+        })
+    finally:
+        app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json()["decision"] == "BLOCK"
