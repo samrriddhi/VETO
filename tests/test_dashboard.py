@@ -1,5 +1,6 @@
 """Render the dashboard with a fake HTTP boundary. No OS interaction or real credentials."""
 
+from pathlib import Path
 from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 from veto.policy import load_policy
@@ -59,7 +60,10 @@ def test_console_views():
             json=documents[path],
             request=httpx.Request(method, "http://127.0.0.1" + path),
         )
-        at = AppTest.from_file("veto/dashboard/app.py", default_timeout=45).run()
+        at = AppTest.from_file(
+            str(Path(__file__).resolve().parents[1] / "veto/dashboard/app.py"),
+            default_timeout=45,
+        ).run()
         assert not at.exception
         at.text_input[0].set_value("test-local").run()
         assert not at.exception
