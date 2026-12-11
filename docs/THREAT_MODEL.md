@@ -1,33 +1,13 @@
-# VETO threat model
+# Threat model
 
-## Scope
-Local demonstration against fictional Kaveri Finserv data. Trust boundary exists
-between user prompts, uploaded/retrieved documents, model outputs, and tool calls.
+Assume hostile questions, uploaded files, retrieved instructions, generated answers and tool proposals. Trust the local operator, configuration, installed packages, model files, OS and database administrator. Keep the demo isolated and use fictional records only.
 
-## Assets
-Employee records, document classifications, application policies, simulated tool
-operations, audit trails.
+The server bounds document uploads, scans text before indexing and retains only hashed names and review metadata for rejected files. It rechecks retrieved chunks and marks model proposals tainted. Pinned local MCP contracts, role lists, argument checks, rate windows and separate review constrain execution. The output guard checks identifiers, secret patterns, canaries and active links. Tools never send external mail. Only training notes in data/sandbox are intended for reading.
 
-## Adversary
-A user or document author who can supply untrusted text, upload documents within
-the size limit, or influence text returned by a tool. The attacker is not assumed
-to possess administrator access to the operating system.
+## Residual risk
 
-## Controls in this prototype
-- Rule-based prompt checks and optional locally trained ML classifier.
-- Pattern-based redaction and document quarantine.
-- Application-level retrieval predicates before vector ranking.
-- MCP manifest digests and independent role/argument checks.
-- Output URL and canary checks.
-- Hash-chained audit primitives.
-
-## Important gaps before production
-- No real end-user authentication is connected to the demonstration routes.
-- DB RLS policies are not yet installed.
-- Presidio and spaCy recognition must be integrated and evaluated.
-- Full MCP server transport integration and persistence of approvals remain pending.
-- Hash chaining detects modifications only if the reference hash is independently trusted.
-- Regex detection misses many indirect, encoded or multilingual attacks.
-- The 600-case mutation benchmark measures detector classifications, not attack success.
-- A hostile document can still influence a model; prompt delimiting alone is not a security boundary.
-- No proof of DPDP Act compliance is claimed.
+- Heuristics miss obfuscation, screenshots, complex PDF rendering, unsupported languages and novel leaks. No OCR or hostile-file process isolation is provided. Use only controlled lab inputs.
+- One credential per role cannot identify individual people sharing it. The local operator can read all credentials. No remote deployment, enterprise identity, tenant isolation or protection from host compromise is claimed.
+- Manifest hashes detect advertised contract changes, not malicious code behind an unchanged contract. The malicious server is an isolated test fixture.
+- The chain covers event type, sanitized payload and predecessor. A privileged writer can truncate or rebuild it. Retain independent checkpoints. DPDP counts describe recorded events and exclude stateless scans.
+- Context marking cannot force the model to obey. Output checks cannot catch all transformed secrets. Static test fixtures and small correlated mutation families limit generalization.

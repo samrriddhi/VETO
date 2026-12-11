@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-veto}
       POSTGRES_USER: ${POSTGRES_USER:-veto}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veto_dev_only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python tasks.py configure first}
     ports:
       - "127.0.0.1:5435:5432"
     volumes:

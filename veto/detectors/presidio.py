@@ -8,6 +8,7 @@ def analyzer():
     from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
     from presidio_analyzer.nlp_engine import SpacyNlpEngine
     import spacy
+    import tldextract
     from veto.detectors.pii import _PATTERNS, valid_aadhaar
 
     class AadhaarRecognizer(PatternRecognizer):
@@ -18,6 +19,8 @@ def analyzer():
         models=[{"lang_code": "en", "model_name": "en_core_web_sm"}]
     )
     engine.nlp = {"en": spacy.load("en_core_web_sm")}
+    # Use the packaged public suffix snapshot, never the network or home cache.
+    tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
     api = AnalyzerEngine(nlp_engine=engine, supported_languages=["en"])
     for kind, pattern in _PATTERNS.items():
         cls = AadhaarRecognizer if kind == "AADHAAR" else PatternRecognizer

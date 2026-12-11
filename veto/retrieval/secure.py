@@ -25,6 +25,8 @@ def authorized_chunks(
     embedding: list[float],
     limit: int = 5,
     policy: Policy | None = None,
+    *,
+    document_id: str | None = None,
 ) -> list[RetrievedChunk]:
     """Only return document chunks authorized for the caller.
 
@@ -67,6 +69,8 @@ def authorized_chunks(
         .order_by(DocumentChunk.embedding.cosine_distance(embedding), DocumentChunk.id)
         .limit(limit)
     )
+    if document_id is not None:
+        stmt = stmt.where(Document.id == document_id)
     return [
         RetrievedChunk(text, doc_id, classification)
         for text, doc_id, classification in session.execute(stmt)

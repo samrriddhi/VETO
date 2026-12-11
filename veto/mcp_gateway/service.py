@@ -122,7 +122,7 @@ def _execute(db, actor, name, args, approval_id):
     if output.status != "ALLOW":
         record(db, actor, "output", "BLOCK", ["unsafe_tool_output"], output.categories)
         return {"decision": "BLOCK", "reason": "unsafe_tool_output"}
-    if name in {"send_email", "create_ticket"}:
+    if approval_id or name in {"send_email", "create_ticket"}:
         db.add(
             Outbox(
                 actor_id=actor.id,
@@ -180,7 +180,8 @@ def resolve(
             result = _execute(db, actor, name, args, key)
             item.status = "executed" if result["decision"] == "EXECUTED" else "failed"
             record(db, reviewer, "approval", item.status.upper(), [name])
-            return result
+            # Only the requester receives data from an approved tool.
+            return {"decision": result["decision"]}
     record(
         db,
         reviewer,

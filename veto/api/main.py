@@ -11,12 +11,13 @@ from sqlalchemy import select
 from yaml import YAMLError
 from veto.audit.store import compliance, record, verification
 from veto.auth import current_role
+from veto.api.research import router
 from veto.config import get_settings
 from veto.core.guard import inspect_prompt
 from veto.db.base import create_session_factory
 from veto.db.identity import identity
 from veto.db.models import Document, SecurityIncident, User, Approval
-from veto.db.security import DocumentScan, Review, now
+from veto.db.security import DocumentScan, Review, Outbox, now
 from veto.ingestion.guard import guard_document
 from veto.ingestion.store import ingest
 from veto.mcp_gateway.gateway import MCPGateway
@@ -27,6 +28,7 @@ from veto.policy import load_policy
 from veto.retrieval.pipeline import answer
 
 app = FastAPI(title="VETO", version="0.2.0")
+app.include_router(router)
 REVIEWERS = {"admin", "auditor"}
 
 
@@ -118,6 +120,7 @@ def session(role: str = Depends(current_role)):
     with workflow(role) as (_, user, p):
         return dict(
             username=user.username,
+            presidio=get_settings().require_presidio,
             role=role,
             policy=p.model_dump(),
             tools=[
@@ -234,6 +237,29 @@ def dismiss(key: str, role: str = Depends(current_role)):
         db.get(DocumentScan, key).reviewer = user.id
         record(db, user, "ingestion", "REJECTED", ["review_closed"])
         return {"decision": "REJECTED"}
+
+
+@app.get("/tools/history")
+def history(role: str = Depends(current_role)):
+    with workflow(role) as (db, user, p):
+        rows = db.scalars(
+            select(Outbox)
+            .where(Outbox.actor_id == user.id)
+            .order_by(Outbox.created_at.desc())
+            .limit(30)
+        )
+        return [
+            dict(
+                tool=r.tool,
+                result=r.payload["result"],
+                at=r.created_at,
+                approval_id=r.approval_id,
+            )
+            for r in rows
+            if r.tool in p.tool_allowlists[role]
+            and p.layers["output"]
+            and p.layers["mcp"]
+        ]
 
 
 @app.get("/approvals")

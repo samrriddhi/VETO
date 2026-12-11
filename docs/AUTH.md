@@ -1,3 +1,5 @@
-# Local demo authentication
+# Local trust boundary
 
-Set a distinct random bearer token of at least 32 characters per role in the process environment, e.g. VETO_TOKEN_EMPLOYEE. Generate with python -c "import secrets; print(secrets.token_urlsafe(32))". Never commit credentials. Send Authorization: Bearer TOKEN to /tools/check. Missing or ambiguous credentials fail closed. Client-provided role and approval flags no longer grant privileges. This is a local role-token prototype, not individual user authentication or JWT; persistent approvals and database-backed identities remain pending. Other scanner endpoints remain local demo endpoints.
+Each random bearer credential maps to one server-defined seeded identity, not a client-provided role. Credentials shorter than 32 characters, duplicates and unknown credentials fail closed. No JWT or enterprise login is provided. Keep .env private and use different operators for requests and reviews.
+
+Health, policy summary and stateless scanners are local diagnostics. Authenticated workflows bind actor and department in the API. Only admin uploads. Auditor and admin review pending requests and quarantines. Approval locks the row, verifies expiry, actor, request digest and current policy, and dispatches once. The requester can read completed results under /tools/history. Rejection closes a request. Quarantined content must be corrected and scanned again.

@@ -1,10 +1,4 @@
-up:
-	python tasks.py up
-migrate:
-	python tasks.py migrate
-serve:
-	python tasks.py serve
-seed:
-	python tasks.py seed
-test:
-	python tasks.py test
+TASKS = configure models up migrate serve dashboard test integration seed train evaluate verify-chain demo doctor
+.PHONY: $(TASKS)
+$(TASKS):
+	python tasks.py $@
