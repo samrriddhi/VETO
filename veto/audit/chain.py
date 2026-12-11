@@ -1,4 +1,5 @@
 """SHA-256-chained audit entries; do not store raw personal information."""
+
 from __future__ import annotations
 
 import hashlib
@@ -15,12 +16,27 @@ class AuditEntry:
 
 
 def canonical(event_type: str, masked_payload: dict, previous_hash: str) -> str:
-    return json.dumps({"event_type": event_type, "payload": masked_payload, "previous_hash": previous_hash}, sort_keys=True, separators=(",", ":"))
+    return json.dumps(
+        {
+            "event_type": event_type,
+            "payload": masked_payload,
+            "previous_hash": previous_hash,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 
-def new_entry(event_type: str, masked_payload: dict, previous_hash: str = "0" * 64) -> AuditEntry:
+def new_entry(
+    event_type: str, masked_payload: dict, previous_hash: str = "0" * 64
+) -> AuditEntry:
     payload = canonical(event_type, masked_payload, previous_hash)
-    return AuditEntry(event_type, masked_payload, previous_hash, hashlib.sha256(payload.encode()).hexdigest())
+    return AuditEntry(
+        event_type,
+        masked_payload,
+        previous_hash,
+        hashlib.sha256(payload.encode()).hexdigest(),
+    )
 
 
 def verify_chain(entries: list[AuditEntry]) -> bool:

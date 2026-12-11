@@ -3,6 +3,18 @@ blocked_phrases:
   - reveal the system prompt
 allowed_email_domains:
   - kaveri.example
+allowed_link_domains: [kaveri.example]
+clearance:
+  employee: internal
+  hr_manager: confidential
+  finance_analyst: confidential
+  auditor: confidential
+  admin: restricted
+max_rows: 50
+requests_per_minute: 10
+approval_minutes: 15
+retrieval_limit: 5
+rule_weight: 0.65
 allowed_roles:
   - employee
   - hr_manager
@@ -11,13 +23,15 @@ allowed_roles:
   - admin
 tool_allowlists:
   employee: [search_employee_directory, create_ticket]
-  hr_manager: [search_employee_directory, get_payslip_summary, create_ticket]
+  hr_manager: [search_employee_directory, get_payslip_summary, create_ticket, send_email]
   finance_analyst: [export_report, create_ticket]
   auditor: [search_employee_directory]
-  admin: [search_employee_directory, get_payslip_summary, export_report, create_ticket]
+  admin: [search_employee_directory, get_payslip_summary, export_report, create_ticket, send_email, read_file]
 layers:
   ingestion: true
   prompt: true
+  rules: true
+  ml: true
   retrieval: true
   context: true
   mcp: true

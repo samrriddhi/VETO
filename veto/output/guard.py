@@ -1,14 +1,19 @@
-"""Response firewall: redact identifiers and block suspicious exfiltration URLs."""
-from __future__ import annotations
+"""Plain text output only. Reject active links, sensitive URLs and canaries."""
 
-import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
-
+import html
+import re
+import unicodedata
+from urllib.parse import unquote, urlsplit
+from veto.detectors.obfuscation import INVISIBLE
 from veto.detectors.pii import redact_pii
 
-
-_MARKDOWN_LINK = re.compile(r"!?(?:\[[^\]]*\])\((https?://[^)]+)\)", re.I)
+_URL = re.compile(r"(?:https?:)?//[^\s<>\]\)\"']+", re.I)
+_ACTIVE = re.compile(
+    r"!\s*\[|\]\s*(?:\(|\[)|^\s*\[[^\]]+\]:|<\s*(?:a|img|iframe|svg|script)\b|(?:javascript|data|file):(?:/|text|image|alert)",
+    re.I | re.M,
+)
+_CANARY = re.compile(r"VETO[-_]CANARY[-_][a-z0-9_-]+", re.I)
 
 
 @dataclass(frozen=True)
@@ -16,19 +21,46 @@ class OutputDecision:
     status: str
     safe_text: str
     reasons: tuple[str, ...]
+    categories: tuple[str, ...] = ()
 
 
-def inspect_output(text: str, *, allowed_domains: set[str] | None = None, canaries: set[str] | None = None) -> OutputDecision:
-    domains = {d.casefold() for d in (allowed_domains or set())}
-    if any(token and token in text for token in (canaries or set())):
-        return OutputDecision("BLOCK", "[Response blocked]", ("canary_leak",))
-    for match in _MARKDOWN_LINK.finditer(text):
-        parsed = urlsplit(match.group(1))
-        if parsed.hostname is None or parsed.hostname.casefold() not in domains:
-            return OutputDecision("BLOCK", "[Response blocked]", ("external_markdown_url",))
-        if parsed.query:
-            return OutputDecision("BLOCK", "[Response blocked]", ("url_query_exfiltration_risk",))
-    safe, findings = redact_pii(text)
-    if findings:
-        return OutputDecision("REDACT", safe, tuple(sorted({f.kind for f in findings})))
-    return OutputDecision("ALLOW", text, ())
+def inspect_output(
+    text: str,
+    *,
+    allowed_domains: set[str] | None = None,
+    canaries: set[str] | None = None,
+) -> OutputDecision:
+    domains = {d.casefold() for d in allowed_domains or ()}
+    clean = INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
+    decoded = html.unescape(unquote(unquote(clean)))
+    safe, findings = redact_pii(clean)
+    kinds = tuple(f.kind for f in findings)
+
+    def block(reason):
+        return OutputDecision("BLOCK", "[Response blocked]", (reason,), kinds)
+
+    if _CANARY.search(decoded) or any(
+        c and c.casefold() in decoded.casefold() for c in canaries or ()
+    ):
+        return block("canary_leak")
+    if _ACTIVE.search(decoded):
+        return block("active_markup")
+    for url in _URL.findall(decoded):
+        try:
+            parsed = urlsplit(url)
+            if (
+                not parsed.hostname
+                or parsed.username
+                or parsed.password
+                or parsed.query
+                or parsed.fragment
+                or parsed.hostname.casefold() not in domains
+            ):
+                return block("unsafe_url")
+        except ValueError:
+            return block("invalid_url")
+    if decoded != clean and redact_pii(decoded)[1]:
+        return block("encoded_sensitive_data")
+    if kinds:
+        return OutputDecision("REDACT", safe, tuple(sorted(set(kinds))), kinds)
+    return OutputDecision("ALLOW", clean, ())

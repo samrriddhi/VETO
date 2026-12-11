@@ -1,9 +1,12 @@
 """Restrict retrieval to a non-owner PostgreSQL role."""
+
 from alembic import op
+
 revision = "0002_rls"
 down_revision = "0001_initial"
 branch_labels = None
 depends_on = None
+
 
 def upgrade():
     op.execute("""DO $$ BEGIN
@@ -26,6 +29,7 @@ def upgrade():
     )""")
     op.execute("""CREATE POLICY chunk_read ON document_chunks FOR SELECT TO veto_reader
       USING (EXISTS (SELECT 1 FROM documents d WHERE d.id = document_chunks.document_id))""")
+
 
 def downgrade():
     op.execute("DROP POLICY chunk_read ON document_chunks")
