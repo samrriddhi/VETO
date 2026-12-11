@@ -20,11 +20,11 @@ def variants(text: str):
     yield "plain", plain
     clean = INVISIBLE.sub("", plain)
     for name, decoded in (
-        ("homoglyph", clean.translate(LOOKALIKE)),
+        ("homoglyph", clean.casefold().translate(LOOKALIKE)),
         ("leetspeak", clean.translate(LEET)),
         ("rot13", codecs.decode(clean, "rot13")),
     ):
-        if decoded != plain:
+        if decoded.casefold() != plain.casefold():
             yield name, decoded
     for token in re.finditer(
         r"(?<![\w+/=-])[a-zA-Z0-9+/_-]{12,8192}={0,2}(?![\w+/=-])", clean

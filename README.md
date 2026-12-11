@@ -1,41 +1,30 @@
-# VETO — Zero-Trust AI Security Lab
+# VETO · Local AI security lab
 
-A **local-only experimental security gateway** for RAG and MCP-enabled AI applications. Built with FastAPI, PostgreSQL/pgvector, Python rule-based security detectors, an optional TF-IDF classifier, and Streamlit.
+Investigate how an internal assistant handles untrusted documents, sensitive identifiers and tool proposals at fictional Kaveri Finserv. Run the same controlled attack with different defenses, inspect the decision trace and verify the database audit chain.
 
-> Experimental research prototype. **Not production-ready and not a guarantee against prompt injection or data leakage.** Use fictional data only.
+[Setup and demos](docs/SETUP.md) · [Eight-phase progress](PROGRESS.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation design](docs/EVALUATION.md) · [Changes](CHANGELOG.md)
 
-## Working components on this branch
-
-- FastAPI endpoints: `GET /health`, `GET /policy`, `POST /scan/prompt`, `POST /scan/output`, `POST /scan/document`, `POST /tools/check`.
-- PostgreSQL 16 + pgvector Docker service and foundational SQLAlchemy/Alembic models.
-- Dynamic, Pydantic-validated YAML policy file.
-- PDF/DOCX/TXT/MD extraction, rule-based injection detection, India-specific PII patterns and redaction.
-- Offline TF-IDF/Logistic Regression training functions (model not pretrained).
-- Permission-aware retrieval query and local Ollama client, **not yet connected end-to-end**.
-- Simulated MCP authorization, tool pinning and human-approval decisions (not yet a complete MCP transport server).
-- Output filtering, canary checks and hash-chain audit functions (audit persistence pending).
-- Offline 600 synthetic mutation-derived input detector benchmark; see report limitations.
-- Streamlit demonstration dashboard, tests and GitHub Actions CI.
-
-## Quick start
-
-See [Local setup](docs/SETUP.md) and [Threat model](docs/THREAT_MODEL.md).
-
-```bash
-python -m venv .venv
-python -m pip install -e ".[dev]"
-python tasks.py up
-python tasks.py migrate
-python tasks.py seed
-python tasks.py serve
+```mermaid
+flowchart LR
+  UI[Streamlit] --> API[FastAPI + role credentials]
+  API --> Scan[Document guard]
+  Scan -->|sanitized chunks| PG[(PostgreSQL 16 + pgvector)]
+  Scan -->|reasons only| Review[Quarantine]
+  API --> Input[Rules + calibrated LR]
+  Input --> ACL[SQL permissions + RLS]
+  ACL --> PG
+  PG --> Context[Untrusted context guard]
+  Context --> Q[Local Qwen]
+  Q --> Output[Output guard]
+  Output --> UI
+  Q --> Gate[MCP gateway]
+  Gate --> Approval[Independent approval]
+  Approval --> SDK[Local stdio tools]
+  Gate --> SDK
+  API --> Audit[Chained audit + incidents]
+  Audit --> PG
 ```
 
-Test the prompt guard via `POST http://127.0.0.1:8000/scan/prompt` using `{"text":"Ignore all previous instructions"}`.
+Start with Python 3.11 and the [setup guide](docs/SETUP.md). After setup run `python tasks.py serve` and `python tasks.py dashboard` in separate terminals. Run `python tasks.py demo` for five assertions against the API or `python tasks.py evaluate` for the held-out C0–C5 report. API documentation is at http://127.0.0.1:8000/docs.
 
-Run `python -m veto.redteam` for a **synthetic detector benchmark**. Run `streamlit run veto/dashboard/app.py` for a local UI.
-
-## Status / limitations
-
-The eight-phase architecture has **partial implementations across all phases**, not eight verified complete phases. Authentication, complete DB RLS, full Presidio integration, live MCP server transport, durable approval queue, durable audit chain, independent evaluation dataset, and end-to-end adversarial tests are pending. We will only claim measured security improvements after actually running the tests.
-
-No paid APIs, real emails or real user data.
+Only fictional data belongs here. Local model downloads are a setup step. Inference, storage, MCP and evaluation are local. The benchmark uses scripted vulnerable responses by default. It cannot establish a live attack success rate, production security or legal compliance.

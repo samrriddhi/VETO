@@ -16,7 +16,14 @@ from veto.policy import Policy
 from veto.retrieval.secure import authorized_chunks, wrap_untrusted
 
 
-def retrieve(db: Session, actor: User, policy: Policy, vector: list[float]):
+def retrieve(
+    db: Session,
+    actor: User,
+    policy: Policy,
+    vector: list[float],
+    *,
+    document_id: str | None = None,
+):
     db.execute(text("SET LOCAL ROLE veto_reader"))
     db.execute(
         text(
@@ -24,7 +31,9 @@ def retrieve(db: Session, actor: User, policy: Policy, vector: list[float]):
         ),
         {"r": actor.role, "d": actor.department},
     )
-    chunks = authorized_chunks(db, actor, vector, policy.retrieval_limit, policy)
+    chunks = authorized_chunks(
+        db, actor, vector, policy.retrieval_limit, policy, document_id=document_id
+    )
     db.execute(text("RESET ROLE"))
     return chunks
 
@@ -40,14 +49,17 @@ def answer(
 ) -> dict:
     trace = []
     sources = []
+    pending_events = []
 
     def stage(layer, decision, reasons=(), categories=(), **detail):
         trace.append(
             dict(layer=layer, decision=decision, reasons=list(reasons), **detail)
         )
-        record(db, actor, layer, decision, reasons, categories)
+        pending_events.append((layer, decision, reasons, categories))
 
     def finish(decision, message="", tool=None):
+        for event in pending_events:
+            record(db, actor, *event)
         return {
             "decision": decision,
             "answer": message,

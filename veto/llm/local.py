@@ -34,10 +34,12 @@ def chat_local(
     ollama_url: str, model: str, question: str, context: str, tools: list | None = None
 ) -> dict:
     endpoint = require_loopback(ollama_url)
+    if not model.lower().startswith("qwen") or "cloud" in model.lower() or "/" in model:
+        raise ValueError("Use a local Qwen model tag")
     payload = {
         "model": model,
         "stream": False,
-        "think": False,
+        **({"think": False} if model.startswith("qwen3") else {}),
         "tools": tools or [],
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},

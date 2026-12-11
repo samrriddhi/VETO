@@ -166,6 +166,16 @@ def test_approval_recheck_self_replay_and_outbox(lab, monkeypatch):
             == 1
         )
         assert verification(db)["valid"]
+    assert (
+        client.get("/tools/history", headers=headers("admin")).json()[0]["result"][
+            "reference"
+        ]
+        == "mocked"
+    )
+    assert all(
+        row["approval_id"] != item["approval_id"]
+        for row in client.get("/tools/history", headers=headers("auditor")).json()
+    )
 
 
 @pytest.mark.parametrize(

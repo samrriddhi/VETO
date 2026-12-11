@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 · 2026-12-11
+
+- Phase 1 adds credential generation, policy validation, persistent workflow tables and fictional seed documents.
+- Phase 2 inspects hidden content, registers Indian recognizers and stores guarded chunks or quarantine metadata.
+- Phase 3 calibrates the grouped classifier and exposes contributing terms.
+- Phase 4 connects authenticated pgvector retrieval and untrusted context to local Qwen.
+- Phase 5 adds local MCP transport, manifest verification, rate limits, independent approval, an outbox and requester history.
+- Phase 6 persists chained audit metadata and incidents, checks leak channels and summarizes identifier counts.
+- Phase 7 replaces repeated detector inputs with grouped fixtures and measured C0–C5 replay reports.
+- Phase 8 connects ten dashboard views, CI, setup checks and five local scenarios.
+
 ## 2026-12-10
 - Phase 1: FastAPI, PostgreSQL 16/pgvector, schema, migration, YAML policies, seed users.
 - Phase 2 (partial): TXT/MD/PDF/DOCX extraction, basic India-specific PII rules and document quarantine.

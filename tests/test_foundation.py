@@ -13,7 +13,9 @@ def test_health():
 
 
 def test_policy_parses():
-    policy = load_policy(Path(__file__).resolve().parents[1] / "policies" / "default.yaml")
+    policy = load_policy(
+        Path(__file__).resolve().parents[1] / "policies" / "default.yaml"
+    )
     assert "employee" in policy.allowed_roles
     assert policy.layers["mcp"] is True
 
