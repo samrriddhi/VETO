@@ -3,10 +3,12 @@ on:
   push:
     branches: [main, "feat/**"]
   pull_request:
-
+permissions:
+  contents: read
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -14,30 +16,33 @@ jobs:
           POSTGRES_USER: veto
           POSTGRES_PASSWORD: veto_dev_only
           POSTGRES_DB: veto
-        ports:
-          - 5435:5432
+        ports: ["5435:5432"]
         options: >-
           --health-cmd "pg_isready -U veto -d veto"
           --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      VETO_TEST_RLS: "1"
+      VETO_DATABASE_URL: postgresql+psycopg://veto:veto_dev_only@127.0.0.1:5435/veto
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install dependencies
-        run: python -m pip install -e ".[dev]"
-      - name: Run tests
-        run: python -m pytest -q
-      - name: Test database migration
-        run: python -m alembic upgrade head
-        env:
-          VETO_DATABASE_URL: postgresql+psycopg://veto:veto_dev_only@localhost:5435/veto
-      - name: Synthetic benchmark
+          cache: pip
+      - name: Install local security stack
+        run: |
+          python -m pip install -e ".[dev]"
+          python -m pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+      - name: Apply migrations and test re-upgrade
+        run: |
+          python -m alembic upgrade head
+          python -m alembic downgrade 0002_rls
+          python -m alembic upgrade head
+      - name: Unit, MCP stdio, PostgreSQL RLS and API workflows
+        run: python -m pytest -q --cov=veto --cov-report=term-missing
+      - name: Reproduce evaluation
         run: python -m veto.redteam
-      - name: Verify database row isolation
-        run: python -m pytest -q tests/test_rls.py
-        env:
-          VETO_TEST_RLS: "1"
-          VETO_DATABASE_URL: postgresql+psycopg://veto:veto_dev_only@localhost:5435/veto

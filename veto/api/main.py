@@ -1,27 +1,38 @@
-"""VETO local demonstration API with authenticated tool checks."""
-from __future__ import annotations
+"""Loopback API. State-changing workflows share one transaction per request."""
 
 import base64
-import binascii
-
-from fastapi import FastAPI, HTTPException, Depends
+from contextlib import contextmanager
+from typing import Literal
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from yaml import YAMLError
+from veto.audit.store import compliance, record, verification
 from veto.auth import current_role
-from pydantic import BaseModel, Field
-
 from veto.config import get_settings
 from veto.core.guard import inspect_prompt
+from veto.db.base import create_session_factory
+from veto.db.identity import identity
+from veto.db.models import Document, SecurityIncident, User, Approval
+from veto.db.security import DocumentScan, Review, now
 from veto.ingestion.guard import guard_document
-from veto.mcp_gateway.gateway import MCPGateway, ToolManifest
+from veto.ingestion.store import ingest
+from veto.mcp_gateway.gateway import MCPGateway
+from veto.mcp_gateway.service import request_tool, resolve
+from veto.mcp_servers.catalog import CATALOG, BY_NAME
 from veto.output.guard import inspect_output
 from veto.policy import load_policy
+from veto.retrieval.pipeline import answer
 
-app = FastAPI(title="VETO", version="0.1.0")
+app = FastAPI(title="VETO", version="0.2.0")
+REVIEWERS = {"admin", "auditor"}
 
 
-class PolicySummary(BaseModel):
-    active_layers: list[str]
-    registered_roles: list[str]
-    block_threshold: float
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse(status_code=422, content={"detail": "Invalid request fields"})
 
 
 class TextRequest(BaseModel):
@@ -29,102 +40,275 @@ class TextRequest(BaseModel):
 
 
 class DocumentRequest(BaseModel):
-    filename: str = Field(max_length=255)
+    filename: str = Field(min_length=1, max_length=255)
     data_base64: str = Field(max_length=4_200_000)
+
+    def bytes(self):
+        try:
+            return base64.b64decode(self.data_base64, validate=True)
+        except ValueError:
+            raise HTTPException(400, "Invalid base64") from None
+
+
+class Upload(DocumentRequest):
+    department: Literal["operations", "finance", "hr", "audit", "security"]
+    classification: Literal["public", "internal", "confidential", "restricted"]
+    allowed_roles: list[str] = Field(min_length=1, max_length=5)
 
 
 class ToolCheckRequest(BaseModel):
-    tool_name: str
-    arguments: dict
-    tainted: bool = False
+    tool_name: str = Field(min_length=1, max_length=80)
+    arguments: dict = Field(max_length=10)
 
 
-DEMO_MANIFESTS = [
-    ToolManifest(
-        name="create_ticket",
-        description="Create a simulated internal support ticket.",
-        input_schema={"properties": {"subject": {"type": "string"}}, "required": ["subject"]},
-    ),
-    ToolManifest(
-        name="send_email",
-        description="Simulate an email to an approved internal address.",
-        input_schema={"properties": {"to": {"type": "string"}, "subject": {"type": "string"}}, "required": ["to", "subject"]},
-    ),
-    ToolManifest(
-        name="export_report",
-        description="Simulate exporting up to 100 fictional report rows.",
-        input_schema={"properties": {"limit": {"type": "integer"}}, "required": ["limit"]},
-    ),
-]
+class ToolRequest(ToolCheckRequest):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    approve: bool
 
 
 def policy():
     try:
         return load_policy(get_settings().policy_file)
-    except (FileNotFoundError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail="Security policy unavailable") from exc
+    except (OSError, ValueError, YAMLError):
+        raise HTTPException(503, "Security policy unavailable") from None
+
+
+@contextmanager
+def workflow(role: str, roles=None):
+    current = policy()
+    if role not in current.allowed_roles:
+        raise HTTPException(403, "Role disabled")
+    try:
+        with create_session_factory().begin() as db:
+            actor = identity(db, role)
+            if not roles or role in roles:
+                yield db, actor, current
+                return
+            record(db, actor, "access", "BLOCK", ["role_denied"], denied=True)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            503, "Local workflow unavailable. Check database, models and policy."
+        ) from None
+    raise HTTPException(403, "Insufficient permission")
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health():
     return {"status": "ok", "service": "veto"}
 
 
-@app.get("/policy", response_model=PolicySummary)
-def get_policy() -> PolicySummary:
-    current = policy()
-    return PolicySummary(
-        active_layers=[key for key, enabled in current.layers.items() if enabled],
-        registered_roles=current.allowed_roles,
-        block_threshold=current.block_threshold,
+@app.get("/policy")
+def get_policy():
+    p = policy()
+    return dict(
+        active_layers=[k for k, v in p.layers.items() if v],
+        registered_roles=p.allowed_roles,
+        block_threshold=p.block_threshold,
     )
 
 
+@app.get("/session")
+def session(role: str = Depends(current_role)):
+    with workflow(role) as (_, user, p):
+        return dict(
+            username=user.username,
+            role=role,
+            policy=p.model_dump(),
+            tools=[
+                m.model_dump() for m in CATALOG if m.name in p.tool_allowlists[role]
+            ],
+        )
+
+
+# Stateless diagnostics have no database capabilities and no access to secrets.
 @app.post("/scan/prompt")
 def prompt_scan(request: TextRequest):
-    result = inspect_prompt(request.text, policy())
-    return {"decision": result.decision, "score": result.score, "reasons": result.reasons}
+    return inspect_prompt(request.text, policy())
 
 
 @app.post("/scan/output")
 def output_scan(request: TextRequest):
-    result = inspect_output(request.text)
-    return {"decision": result.status, "safe_text": result.safe_text, "reasons": result.reasons}
+    result = inspect_output(
+        request.text, allowed_domains=set(policy().allowed_link_domains)
+    )
+    return dict(
+        decision=result.status, safe_text=result.safe_text, reasons=result.reasons
+    )
 
 
 @app.post("/scan/document")
 def document_scan(request: DocumentRequest):
     try:
-        payload = base64.b64decode(request.data_base64, validate=True)
-        result = guard_document(request.filename, payload, policy().blocked_phrases)
-    except (ValueError, UnicodeDecodeError, binascii.Error) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {
-        "decision": result.decision,
-        "reasons": result.reasons,
-        "pii_categories": result.pii_categories,
-        "sanitized_text": result.text if result.decision != "QUARANTINE" else "",
-    }
+        result = guard_document(
+            request.filename, request.bytes(), policy().blocked_phrases
+        )
+    except ValueError:
+        raise HTTPException(400, "Invalid document") from None
+    return dict(
+        decision=result.decision,
+        reasons=result.reasons,
+        pii_categories=result.pii_categories,
+        sanitized_text=result.text,
+    )
 
 
 @app.post("/tools/check")
 def tool_check(request: ToolCheckRequest, role: str = Depends(current_role)):
-    current = policy()
-    manifest = next((item for item in DEMO_MANIFESTS if item.name == request.tool_name), None)
-    if manifest is None:
+    if request.tool_name not in BY_NAME:
         return {"decision": "BLOCK", "reason": "unknown_tool"}
-    outcome = MCPGateway(current, DEMO_MANIFESTS).authorize(
-        role, manifest, request.arguments, tainted=request.tainted, approved=False
-    )
-    return {"decision": outcome.status, "reason": outcome.reason}
+    gate = MCPGateway(policy(), CATALOG)
+    result = gate.authorize(role, BY_NAME[request.tool_name], request.arguments)
+    return dict(decision=result.status, reason=result.reason)
+
+
+@app.post("/tools/execute")
+def tools(request: ToolRequest, role: str = Depends(current_role)):
+    with workflow(role) as (db, user, p):
+        return request_tool(db, user, p, request.tool_name, request.arguments)
 
 
 @app.post("/rag/chat")
-def rag_chat(request: TextRequest, role: str = Depends(current_role)):
-    from veto.retrieval.pipeline import answer
-    try:
-        return answer(request.text, role, policy())
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Local retrieval or model unavailable") from exc
+def chat(request: TextRequest, role: str = Depends(current_role)):
+    with workflow(role) as (db, user, p):
+        return answer(db, user, request.text, p)
+
+
+@app.post("/documents")
+def documents(request: Upload, role: str = Depends(current_role)):
+    with workflow(role, {"admin"}) as (db, user, p):
+        try:
+            return ingest(
+                db,
+                user,
+                p,
+                request.filename,
+                request.bytes(),
+                request.department,
+                request.classification,
+                request.allowed_roles,
+            )
+        except ValueError:
+            raise HTTPException(400, "Invalid document, metadata or model") from None
+
+
+@app.get("/quarantine")
+def quarantines(role: str = Depends(current_role)):
+    with workflow(role, REVIEWERS) as (db, _, p):
+        rows = db.execute(
+            select(Document, DocumentScan)
+            .join(DocumentScan)
+            .where(Document.status == "quarantined")
+            .order_by(DocumentScan.created_at.desc())
+            .limit(100)
+        )
+        return [
+            dict(
+                id=d.id,
+                filename=d.filename,
+                department=d.department,
+                classification=d.classification,
+                reasons=s.reasons,
+                at=s.created_at,
+            )
+            for d, s in rows
+        ]
+
+
+@app.post("/quarantine/{key}/dismiss")
+def dismiss(key: str, role: str = Depends(current_role)):
+    with workflow(role, REVIEWERS) as (db, user, _):
+        doc = db.scalar(
+            select(Document)
+            .where(Document.id == key, Document.status == "quarantined")
+            .with_for_update()
+        )
+        if not doc:
+            raise HTTPException(409, "No open quarantine")
+        doc.status = "rejected"
+        db.get(DocumentScan, key).reviewer = user.id
+        record(db, user, "ingestion", "REJECTED", ["review_closed"])
+        return {"decision": "REJECTED"}
+
+
+@app.get("/approvals")
+def approvals(role: str = Depends(current_role)):
+    with workflow(role, REVIEWERS) as (db, _, p):
+        rows = db.execute(
+            select(Approval, Review, User.username)
+            .join(Review, Review.approval_id == Approval.id)
+            .join(User, User.id == Approval.actor_id)
+            .where(Approval.status == "pending", Review.expires > now())
+            .order_by(Review.expires)
+            .limit(100)
+        )
+        return [
+            dict(
+                id=a.id,
+                requester=username,
+                tool=a.tool_name,
+                arguments=a.safe_arguments,
+                expires=r.expires,
+                tainted=r.tainted,
+            )
+            for a, r, username in rows
+        ]
+
+
+@app.post("/approvals/{key}")
+def review(key: str, request: ReviewRequest, role: str = Depends(current_role)):
+    with workflow(role, REVIEWERS) as (db, user, p):
+        result = resolve(db, user, p, key, request.approve)
+        if result["decision"] == "CONFLICT":
+            raise HTTPException(409, "Request closed or unavailable")
+        return result
+
+
+@app.get("/incidents")
+def incidents(
+    layer: str = "",
+    severity: str = "",
+    username: str = "",
+    role: str = Depends(current_role),
+):
+    with workflow(role, REVIEWERS) as (db, _, p):
+        stmt = select(SecurityIncident, User.username).join(User)
+        if username:
+            stmt = stmt.where(User.username == username)
+        if layer:
+            stmt = stmt.where(SecurityIncident.layer == layer)
+        high = SecurityIncident.decision.in_(["BLOCK", "QUARANTINE", "FAILED"])
+        if severity:
+            stmt = stmt.where(high if severity == "high" else ~high)
+        return [
+            dict(
+                user=u,
+                layer=i.layer,
+                decision=i.decision,
+                reason=i.reason,
+                at=i.created_at,
+                severity="high"
+                if i.decision in {"BLOCK", "QUARANTINE", "FAILED"}
+                else "review",
+            )
+            for i, u in db.execute(
+                stmt.order_by(SecurityIncident.created_at.desc()).limit(150)
+            )
+        ]
+
+
+@app.get("/audit/verify")
+def verify(role: str = Depends(current_role)):
+    with workflow(role, REVIEWERS) as (db, _, p):
+        return verification(db)
+
+
+@app.get("/compliance")
+def summary(role: str = Depends(current_role)):
+    with workflow(role, REVIEWERS) as (db, _, p):
+        return compliance(db)

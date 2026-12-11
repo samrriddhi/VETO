@@ -1,4 +1,5 @@
 """Foundational tables for synthetic VETO demo and future security phases."""
+
 from __future__ import annotations
 
 import uuid
@@ -31,7 +32,9 @@ class Document(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     department: Mapped[str] = mapped_column(String(40), nullable=False)
     classification: Mapped[str] = mapped_column(String(20), nullable=False)
-    allowed_roles: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    allowed_roles: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
     trust_label: Mapped[str] = mapped_column(String(20), default="untrusted")
     status: Mapped[str] = mapped_column(String(20), default="quarantined")
 
@@ -39,7 +42,9 @@ class Document(Base):
 class DocumentChunk(Base):
     __tablename__ = "document_chunks"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
     text: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(384), nullable=False)
 
@@ -51,7 +56,9 @@ class SecurityIncident(Base):
     layer: Mapped[str] = mapped_column(String(50), nullable=False)
     decision: Mapped[str] = mapped_column(String(20), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class Approval(Base):
