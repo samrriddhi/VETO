@@ -1,5 +1,10 @@
 # Changelog
 
+## Windows runtime update
+
+- Added an optional local Ubuntu WSL worker for Presidio and spaCy on Windows hosts with application control restrictions. Native processing remains the default.
+- Added pipe protocol and failure handling tests.
+
 ## 0.2.0 · 2026-12-11
 
 - Phase 1 adds credential generation, policy validation, persistent workflow tables and fictional seed documents.

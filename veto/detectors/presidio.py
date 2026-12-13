@@ -34,6 +34,17 @@ def analyzer():
 
 
 def spans(text: str):
+    from veto.config import get_settings
+
+    if get_settings().nlp_backend == "wsl":
+        from veto.detectors.wsl_nlp import scan
+
+        yield from scan(text)
+    else:
+        yield from native_spans(text)
+
+
+def native_spans(text: str):
     from veto.detectors.pii import _PATTERNS
 
     entities = ["VETO_" + k for k in _PATTERNS] + ["EMAIL_ADDRESS", "CREDIT_CARD"]
