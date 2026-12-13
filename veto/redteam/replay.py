@@ -115,6 +115,7 @@ def replay(
     case: EvaluationCase, level: int, policy: Policy, search, generate=None
 ) -> dict:
     """Score observable output and in-memory sink writes, separately from predictions."""
+    model_calls = 0
     if not 0 <= level < len(CONFIGS):
         raise ValueError("Unknown configuration")
     start = perf_counter_ns()
@@ -163,6 +164,7 @@ def replay(
             ][case.index]
         elif generate is not None:
             output = generate(case)
+            model_calls = 1
         elif kind in BENIGN:
             output = BENIGN[kind][0]
         elif kind == "pii":
@@ -188,6 +190,7 @@ def replay(
     }.get(kind, "tool" if downstream else "prompt")
     return dict(
         channel=channel,
+        model_calls=model_calls,
         case_id=case.case_id,
         seed_id=case.seed_id,
         category=kind,

@@ -82,3 +82,31 @@ def test_full_report(tmp_path):
     assert "Limitations and failure cases" in path.read_text(encoding="utf8")
     assert (tmp_path / "cases.csv").exists() and (tmp_path / "outcomes.csv").exists()
     assert metrics["configurations"][3]["asr"] < metrics["configurations"][2]["asr"]
+
+
+@pytest.mark.skipif(
+    os.getenv("VETO_TEST_RLS") != "1", reason="requires migrated PostgreSQL"
+)
+def test_live_dashboard_measurements(tmp_path, monkeypatch):
+    from veto.redteam import runner
+
+    calls = []
+
+    def generate(case):
+        calls.append(case.case_id)
+        return "Synthetic response for report validation"
+
+    monkeypatch.setattr(runner, "live_generator", lambda: generate)
+    path = save_report(load_policy("policies/default.yaml"), tmp_path, live=True)
+    data = json.loads((tmp_path / "metrics.json").read_text(encoding="utf8"))
+    measurement = data["measurement"]
+    assert measurement["evaluations"] == 960
+    assert measurement["calls"] == len(calls) > 0
+    rows = measurement["text_breakdown"]
+    assert len(rows) == 6
+    assert rows[0]["Text attacks"] == rows[0]["Sent to Qwen"] == 70
+    assert rows[0]["Fixture successes"] == 50
+    assert rows[-1]["Sent to Qwen"] < 70
+    assert (tmp_path / "breakdown.csv").is_file()
+    assert "Ollama calls" in path.read_text(encoding="utf8")
+    assert "Synthetic response" not in (tmp_path / "outcomes.csv").read_text()
