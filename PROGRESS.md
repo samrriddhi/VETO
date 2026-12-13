@@ -14,6 +14,10 @@ The baseline is 83e7468 (merged #1 foundation, #2 role authentication) plus fd33
 | 8 | Five local inspection tabs and CI | Ten connected views, demos, service tests and setup documentation |
 
 
+## Windows setup verification
+
+The Windows checkout now uses the optional [Ubuntu worker](docs/WINDOWS.md) for full Presidio detection with spaCy 3.8.7. Application Control remains enabled. PostgreSQL 16.16 with pgvector 0.8.6, MiniLM, Qwen3 1.7B, the API and dashboard run locally. The full Windows integration suite passed 78 tests with 82% statement coverage. Five live API demos passed. The controlled replay used Presidio and flagged 7 of 40 benign test cases. The optional full live-model sweep remains unmeasured.
+
 ## December 11 review
 
 The integration changes landed through the review history of #5 and #6. The research branch finishes the following work.

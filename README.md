@@ -2,7 +2,7 @@
 
 Investigate how an internal assistant handles untrusted documents, sensitive identifiers and tool proposals at fictional Kaveri Finserv. Run the same controlled attack with different defenses, inspect the decision trace and verify the database audit chain.
 
-[Setup and demos](docs/SETUP.md) · [Eight-phase progress](PROGRESS.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation design](docs/EVALUATION.md) · [Changes](CHANGELOG.md)
+[Windows NLP setup](docs/WINDOWS.md) · [Setup and demos](docs/SETUP.md) · [Eight-phase progress](PROGRESS.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation design](docs/EVALUATION.md) · [Changes](CHANGELOG.md)
 
 ```mermaid
 flowchart LR
