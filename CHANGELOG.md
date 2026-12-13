@@ -1,5 +1,10 @@
 # Changelog
 
+## Submission verification
+
+- The live evaluation command now records generation counts and a per-layer breakdown for the dashboard, CSV and Markdown reports.
+- Added a report regression test and a [measured results snapshot](docs/LIVE_RESULTS.md).
+
 ## Windows runtime update
 
 - Added an optional local Ubuntu WSL worker for Presidio and spaCy on Windows hosts with application control restrictions. Native processing remains the default.

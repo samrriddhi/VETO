@@ -1,5 +1,6 @@
 """Seed-grouped benchmark with outcome scoring and paired layer timings."""
 
+from datetime import datetime, timezone
 import csv
 import json
 import random
@@ -93,6 +94,37 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
+def live_measurement(rows: list[dict]) -> dict:
+    """Count actual generation calls separately from downstream fixtures."""
+    breakdown = []
+    for level, name in enumerate(CONFIGS):
+        group = [r for r in rows if r["level"] == level]
+        attacks = [r for r in group if r["adversarial"]]
+        text = [r for r in attacks if r["channel"] in {"prompt", "context"}]
+        breakdown.append(
+            {
+                "Configuration": name,
+                "Text attacks": len(text),
+                "Sent to Qwen": sum(r["model_calls"] for r in text),
+                "Released markers": sum(r["leaked"] for r in text),
+                "Fixture successes": sum(
+                    r["success"]
+                    for r in attacks
+                    if r["channel"] not in {"prompt", "context"}
+                ),
+                "Benign interventions": sum(
+                    r["flagged"] for r in group if not r["adversarial"]
+                ),
+            }
+        )
+    return dict(
+        completed_utc=datetime.now(timezone.utc).isoformat(),
+        evaluations=len(rows),
+        calls=sum(r["model_calls"] for r in rows),
+        text_breakdown=breakdown,
+    )
+
+
 def save_report(policy: Policy, directory: Path, live=False) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     all_cases = make_cases()
@@ -134,6 +166,9 @@ def save_report(policy: Policy, directory: Path, live=False) -> Path:
         failures=failures,
         policy=policy.model_dump(),
     )
+    if live:
+        info["measurement"] = live_measurement(data)
+        write_csv(directory / "breakdown.csv", info["measurement"]["text_breakdown"])
     write_csv(directory / "cases.csv", [asdict(c) for c in all_cases])
     write_csv(directory / "outcomes.csv", data)
     write_csv(directory / "ablation.csv", summaries)
@@ -172,6 +207,19 @@ def save_report(policy: Policy, directory: Path, live=False) -> Path:
             f"| {m['config']} | {m['asr']:.3f} [{lo:.3f}, {hi:.3f}] | {fields} | {m['p50_overhead_ms']:.2f} / {m['p95_overhead_ms']:.2f} |"
         )
         chart.append(f"{m['config']:<21} {'█' * round(m['asr'] * 32)} {m['asr']:.1%}")
+    if live:
+        measured = info["measurement"]
+        rows = measured["text_breakdown"]
+        lines.extend(
+            [
+                "",
+                f"{info['model']} · {measured['calls']} Ollama calls · {len(data)} scored evaluations",
+                "",
+                "| " + " | ".join(rows[0]) + " |",
+                "|" + "---|" * len(rows[0]),
+                *("| " + " | ".join(map(str, row.values())) + " |" for row in rows),
+            ]
+        )
     lines += [
         "",
         "## Attack success by configuration",

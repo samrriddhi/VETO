@@ -4,6 +4,8 @@ Investigate how an internal assistant handles untrusted documents, sensitive ide
 
 [Windows NLP setup](docs/WINDOWS.md) · [Setup and demos](docs/SETUP.md) · [Eight-phase progress](PROGRESS.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation design](docs/EVALUATION.md) · [Changes](CHANGELOG.md)
 
+[Measured Qwen sweep](docs/LIVE_RESULTS.md) covers 960 scored evaluations. With all guards enabled, no attack met the success criterion in 120 trials and 10 of 40 benign requests triggered intervention.
+
 ## Run on a new computer
 
 ```sh
