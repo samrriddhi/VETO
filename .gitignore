@@ -11,3 +11,11 @@ htmlcov/
 reports/
 data/uploads/
 data/models/
+
+# Private Windows installation and local credentials
+/.veto-local/
+/Start-VETO.cmd
+/Stop-VETO.cmd
+/VETO-Login.cmd
+.env.*
+!.env.example

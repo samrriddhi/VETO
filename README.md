@@ -4,6 +4,17 @@ Investigate how an internal assistant handles untrusted documents, sensitive ide
 
 [Windows NLP setup](docs/WINDOWS.md) · [Setup and demos](docs/SETUP.md) · [Eight-phase progress](PROGRESS.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation design](docs/EVALUATION.md) · [Changes](CHANGELOG.md)
 
+## Run on a new computer
+
+```sh
+git clone https://github.com/samrriddhi/VETO.git
+cd VETO
+```
+
+Follow the [Windows and Linux installation guide](docs/SETUP.md) to install Python 3.11 dependencies, generate credentials, download models, migrate PostgreSQL and sign in. A clone contains source code only. Each computer creates its own local database, tokens and reports. The original laptop's shortcuts are optional.
+
+## Architecture
+
 ```mermaid
 flowchart LR
   UI[Streamlit] --> API[FastAPI + role credentials]
