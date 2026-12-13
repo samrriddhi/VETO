@@ -1,6 +1,7 @@
 """Synthetic-only research endpoints. No runtime security bypass is exposed."""
 
 from pathlib import Path
+from typing import Literal
 from threading import Lock
 import json
 from fastapi import APIRouter, Depends, HTTPException
@@ -37,7 +38,14 @@ def run(p=Depends(researcher)):
 
 
 @router.get("/report")
-def report(p=Depends(researcher)):
+def report(p=Depends(researcher), source: Literal["auto", "live", "replay"] = "auto"):
+    live = report_dir.parent / "live" / "metrics.json"
+    if source != "replay" and live.is_file():
+        data = json.loads(live.read_text(encoding="utf8"))
+        if data.get("model") and len(data.get("configurations", [])) == 6:
+            return data
+    if source == "live":
+        return {}
     if running.locked():
         raise HTTPException(409, "Evaluation in progress")
     path = report_dir / "metrics.json"

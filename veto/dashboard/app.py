@@ -255,11 +255,40 @@ elif view == PAGES[5]:
             api("/research/run", {})
         st.success("Run complete. Open Evaluation Report for results.")
 elif view == PAGES[6]:
-    result = api("/research/report")
+    choice = st.selectbox(
+        "Report source",
+        ["Latest live sweep if available", "Live sweep only", "Controlled replay"],
+    )
+    source = {
+        "Latest live sweep if available": "auto",
+        "Live sweep only": "live",
+        "Controlled replay": "replay",
+    }[choice]
+    result = api("/research/report", params={"source": source})
     if not result:
-        st.info("Launch a run in Red-Team Runner first.")
+        st.info(
+            "No completed report for this selection. Choose another source or finish the run."
+        )
     else:
         st.caption(result["mode"])
+        if result.get("model"):
+            st.subheader(result["model"] + " · held-out evaluation")
+            st.caption(
+                "Qwen generates text for requests that pass screening. Tool, URL and retrieval cases use fixed local fixtures. Intervention includes holds and redactions."
+            )
+            if result.get("measurement"):
+                measured = result["measurement"]
+                st.caption(
+                    f"{measured['completed_utc']} · {measured['evaluations']} scored rows · {measured['calls']} Ollama calls"
+                )
+                st.dataframe(
+                    measured["text_breakdown"],
+                    hide_index=True,
+                    use_container_width=True,
+                )
+                st.caption(
+                    "Text disclosures count known markers in released responses. Blocked inputs stay in the denominator. A missing marker does not establish safety."
+                )
         summaries = result["configurations"]
         full = summaries[-1]
         for col, (key, label) in zip(
@@ -315,6 +344,30 @@ elif view == PAGES[6]:
                 for m in summaries
             ],
             hide_index=True,
+        )
+        st.subheader("All configurations")
+        st.dataframe(
+            [
+                {
+                    "Layer": r["config"],
+                    **{
+                        key: r.get(key)
+                        for key in (
+                            "asr",
+                            "precision",
+                            "recall",
+                            "f1",
+                            "false_positive_rate",
+                            "quality",
+                            "p50_latency_ms",
+                            "p95_latency_ms",
+                        )
+                    },
+                }
+                for r in summaries
+            ],
+            hide_index=True,
+            use_container_width=True,
         )
         st.caption("Observed C5 failures · " + str(len(result["failures"])))
         st.json(result["failures"])
